@@ -4,10 +4,17 @@ needs to live in the repo or CI environment.
 
 Resolution order (first match wins):
 
-1. ``AZURE_CLIENT_SECRET`` set -> ``ClientSecretCredential``. Local/dev
-   convenience only (e.g. a throwaway dev-tenant app registration secret
-   in a developer's own untracked .env) -- never used in CI.
-2. Running inside GitHub Actions with the OIDC request token/URL present
+1. Running inside GitHub Actions (``GITHUB_ACTIONS=true``, set
+   automatically on every Actions runner) with ``AZURE_CLIENT_SECRET``
+   *also* set -> hard error. A secret should never reach a CI environment
+   in the first place, but if one leaks in (e.g. a copy-pasted local `.env`
+   accidentally wired into a workflow's `env:` block) this must fail loud
+   rather than silently use it -- see ``AuthConfigError`` below.
+2. ``AZURE_CLIENT_SECRET`` set (and not in GitHub Actions) ->
+   ``ClientSecretCredential``. Local/dev convenience only (e.g. a
+   throwaway dev-tenant app registration secret in a developer's own
+   untracked ``.env``) -- never used in CI.
+3. Running inside GitHub Actions with the OIDC request token/URL present
    (``ACTIONS_ID_TOKEN_REQUEST_TOKEN`` / ``ACTIONS_ID_TOKEN_REQUEST_URL``,
    both injected automatically when a workflow job declares
    ``permissions: id-token: write``) -> ``ClientAssertionCredential``,
@@ -15,7 +22,7 @@ Resolution order (first match wins):
    registration's federated credential. This is the deploy.yml / drift.yml
    path and is how the plan's "no client secrets in the repo" requirement
    is met.
-3. Otherwise -> ``DefaultAzureCredential`` (az cli / managed identity /
+4. Otherwise -> ``DefaultAzureCredential`` (az cli / managed identity /
    VS Code login), for interactive local use against a dev tenant.
 """
 
@@ -39,6 +46,12 @@ def _require_env(name: str) -> str:
     if not value:
         raise AuthConfigError(f"required environment variable {name!r} is not set")
     return value
+
+
+def _in_github_actions() -> bool:
+    # Set to the literal string "true" on every GitHub Actions runner --
+    # https://docs.github.com/en/actions/learn-github-actions/variables#default-environment-variables
+    return os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 def _github_actions_oidc_available() -> bool:
@@ -70,6 +83,13 @@ def get_credential() -> TokenCredential:
     client_id = _require_env("AZURE_CLIENT_ID")
 
     client_secret = os.environ.get("AZURE_CLIENT_SECRET")
+    if client_secret and _in_github_actions():
+        raise AuthConfigError(
+            "AZURE_CLIENT_SECRET is set while running in GitHub Actions "
+            "(GITHUB_ACTIONS=true). CI must authenticate via the OIDC "
+            "federated-credential path, never a client secret -- remove "
+            "AZURE_CLIENT_SECRET from this workflow's env/secrets."
+        )
     if client_secret:
         return ClientSecretCredential(
             tenant_id=tenant_id, client_id=client_id, client_secret=client_secret
