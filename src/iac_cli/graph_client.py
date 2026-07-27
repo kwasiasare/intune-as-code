@@ -8,15 +8,48 @@ delete), so the whole HTTP surface can be mocked in tests with the
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
 import requests
 from azure.core.credentials import TokenCredential
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from iac_cli.config import GRAPH_BASE_URL, GRAPH_DEFAULT_SCOPE
 
 DEFAULT_TIMEOUT_SECONDS = 30
+
+# Retried automatically at the transport level: 429 (throttled -- Graph
+# always sends Retry-After, which urllib3's Retry respects by default) and
+# the transient 5xx family. Anything else (4xx client errors, including
+# auth failures) is never retried.
+RETRY_STATUS_FORCELIST = (429, 500, 502, 503, 504)
+RETRY_TOTAL = 5
+RETRY_BACKOFF_FACTOR = 1.0
+
+# Max characters of a Graph error response body kept in the exception
+# message -- Graph error bodies can be large (validation errors sometimes
+# echo the whole request body back); truncate so logs/console output stay
+# readable while keeping the request-id needed to look the call up on the
+# Graph service side.
+_MAX_ERROR_BODY_CHARS = 500
+
+
+def _build_retrying_session() -> requests.Session:
+    session = requests.Session()
+    retry = Retry(
+        total=RETRY_TOTAL,
+        backoff_factor=RETRY_BACKOFF_FACTOR,
+        status_forcelist=RETRY_STATUS_FORCELIST,
+        allowed_methods=frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"}),
+        respect_retry_after_header=True,
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
 
 
 class GraphError(RuntimeError):
@@ -29,7 +62,16 @@ class GraphError(RuntimeError):
         except ValueError:
             body = response.text
         self.body = body
-        super().__init__(f"Graph {method} {url} -> HTTP {response.status_code}: {body}")
+        self.request_id = response.headers.get("request-id") or response.headers.get(
+            "client-request-id"
+        )
+        body_text = json.dumps(body) if isinstance(body, (dict, list)) else str(body)
+        if len(body_text) > _MAX_ERROR_BODY_CHARS:
+            body_text = body_text[:_MAX_ERROR_BODY_CHARS] + "... [truncated]"
+        request_id_part = f" (request-id: {self.request_id})" if self.request_id else ""
+        super().__init__(
+            f"Graph {method} {url} -> HTTP {response.status_code}{request_id_part}: {body_text}"
+        )
 
 
 class GraphClient:
@@ -49,7 +91,10 @@ class GraphClient:
         self._credential = credential
         self._scope = scope
         self.base_url = base_url.rstrip("/")
-        self.session = session or requests.Session()
+        # Only mount our retry/backoff adapter on a session we build
+        # ourselves -- a caller-injected session (tests, via `responses`)
+        # keeps whatever transport it was given.
+        self.session = session or _build_retrying_session()
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -94,6 +139,15 @@ class GraphClient:
 
     def patch(self, path: str, json_body: dict[str, Any]) -> None:
         self._request("PATCH", path, json=json_body)
+
+    def put(self, path: str, json_body: dict[str, Any]) -> dict[str, Any] | None:
+        """Full-body replace. Needed for settings-catalog policy updates --
+        see `commands.import_cmd.apply_plan` for why PATCH doesn't work
+        there."""
+        response = self._request("PUT", path, json=json_body)
+        if response.status_code == 204 or not response.content:
+            return None
+        return response.json()
 
     def delete(self, path: str) -> None:
         self._request("DELETE", path)
