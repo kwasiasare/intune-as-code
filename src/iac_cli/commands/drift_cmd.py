@@ -17,9 +17,14 @@ def run_drift(
     console: Console,
     report_path: Path,
 ) -> int:
-    """`diff --check` plus a markdown report on disk. Exit code is
-    non-zero when drift is detected -- this is what makes drift.yml able
-    to gate on `iac drift; if [ $? -ne 0 ]; then open an issue`."""
+    """`diff --check` plus a markdown report on disk.
+
+    Returns 1 when drift is detected, 0 when the repo matches the tenant.
+    Any failure to *complete* the check at all (auth error, Graph HTTP
+    error, missing schema) is raised as an exception instead of returned
+    here -- `cli.main()` catches it and exits 2. drift.yml relies on this
+    split: exit 1 means "open/refresh the drift issue", exit 2 means "the
+    job itself is broken, do not treat it as drift"."""
     repo_docs = load_all(repo_root)
     if categories:
         repo_docs = {k: v for k, v in repo_docs.items() if k[0] in categories}

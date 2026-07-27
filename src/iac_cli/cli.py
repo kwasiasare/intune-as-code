@@ -83,7 +83,12 @@ def import_(
     category: list[str] = CategoryOption,
     repo_root: Path = RepoRootOption,
     dry_run: bool = typer.Option(
-        False, "--dry-run", help="Print the planned create/update/assign actions without calling Graph."
+        False,
+        "--dry-run",
+        help=(
+            "Shows planned actions without writing to Graph (it still reads "
+            "the tenant via Graph to compute the plan)."
+        ),
     ),
 ) -> None:
     """Idempotently create or update tenant policies from policies/**/*.json."""
@@ -108,12 +113,22 @@ def main() -> None:
     """Console-script entry point (see pyproject.toml [project.scripts]).
     Wraps `app()` so expected failure modes (missing auth config, a Graph
     HTTP error, a missing schema file) print a short message instead of a
-    raw traceback -- unexpected exceptions still surface in full."""
+    raw traceback -- unexpected exceptions still surface in full.
+
+    Exit code 2 is reserved for these command-level errors (couldn't even
+    complete the operation) so it's never confused with exit code 1, which
+    every command instead uses for "the operation completed but reported a
+    problem" (drift detected, `diff --check` found differences, `validate`
+    found an invalid policy, `import` had a per-policy failure). This
+    distinction is what lets drift.yml tell "the tenant actually drifted"
+    apart from "the drift check itself couldn't run" (e.g. an expired
+    federated credential) instead of opening a false drift issue for the
+    latter."""
     try:
         app()
     except (AuthConfigError, GraphError, SchemaNotFoundError) as exc:
         console.print(f"[bold red]Error:[/bold red] {exc}")
-        raise SystemExit(1) from None
+        raise SystemExit(2) from None
 
 
 if __name__ == "__main__":
