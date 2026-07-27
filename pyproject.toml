@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iac-cli"
+version = "0.1.0"
+description = "Intune-as-Code: export/validate/diff/import/drift CLI for Microsoft Intune device management policies via Microsoft Graph"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Kwasi Asare" }]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "azure-identity>=1.16",
+    "requests>=2.31",
+    "jsonschema>=4.21",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-mock>=3.14",
+    "responses>=0.25",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+iac = "iac_cli.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+iac_cli = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+# typer's idiomatic `param: T = typer.Option(...)` default pattern trips B008
+# (function call in argument default); this is the documented typer usage.
+"src/iac_cli/cli.py" = ["B008"]

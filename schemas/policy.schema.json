@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/spreadcomgh/intune-as-code/schemas/policy.schema.json",
+  "title": "Intune-as-Code Normalized Policy",
+  "description": "Normalized, tenant-agnostic representation of an Intune device management policy (settings catalog configuration profile, ASR rule set, or compliance policy) as stored under policies/{profiles,compliance,asr}/*.json. This is NOT the raw Microsoft Graph payload -- see docs/normalization.md (README section 'Normalization rules') for the transform.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "category",
+    "name",
+    "graphResourceType",
+    "properties",
+    "assignments"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Version of this normalized-policy format, not the Graph API version."
+    },
+    "category": {
+      "type": "string",
+      "enum": ["profiles", "compliance", "asr"],
+      "description": "Which policies/{category}/ directory this policy belongs in."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\r\\n]+$",
+      "description": "Human-readable policy display name. This is the idempotency key used by `iac import` -- it must be unique within a category."
+    },
+    "description": {
+      "type": ["string", "null"]
+    },
+    "graphResourceType": {
+      "type": "string",
+      "enum": ["settingsCatalogPolicy", "deviceCompliancePolicy"],
+      "description": "Which Graph resource shape `properties` follows. profiles/asr -> settingsCatalogPolicy (deviceManagement/configurationPolicies). compliance -> deviceCompliancePolicy (deviceManagement/deviceCompliancePolicies)."
+    },
+    "properties": {
+      "type": "object",
+      "description": "Normalized Graph resource body: volatile fields (id, *DateTime, version, settingCount, isAssigned, @odata.context/etag) stripped, list-of-object members sorted by a stable key for deterministic diffs. Shape depends on graphResourceType.",
+      "minProperties": 1
+    },
+    "assignments": {
+      "type": "array",
+      "description": "Normalized assignment targets (from the resource's /assignments Graph relationship), sorted for determinism.",
+      "items": {
+        "type": "object",
+        "required": ["target"],
+        "additionalProperties": true,
+        "properties": {
+          "target": {
+            "type": "object",
+            "required": ["@odata.type"],
+            "properties": {
+              "@odata.type": {
+                "type": "string",
+                "enum": [
+                  "#microsoft.graph.groupAssignmentTarget",
+                  "#microsoft.graph.exclusionGroupAssignmentTarget",
+                  "#microsoft.graph.allDevicesAssignmentTarget",
+                  "#microsoft.graph.allLicensedUsersAssignmentTarget"
+                ]
+              },
+              "groupId": { "type": "string" },
+              "deviceAndAppManagementAssignmentFilterId": { "type": ["string", "null"] },
+              "deviceAndAppManagementAssignmentFilterType": {
+                "type": "string",
+                "enum": ["none", "include", "exclude"]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "graphResourceType": { "const": "settingsCatalogPolicy" } }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "type": "object",
+            "required": ["name", "platforms", "technologies", "settings"],
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": ["string", "null"] },
+              "platforms": { "type": "string" },
+              "technologies": { "type": "string" },
+              "templateReference": { "type": "object" },
+              "roleScopeTagIds": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "settings": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["settingInstance"],
+                  "properties": {
+                    "settingInstance": {
+                      "type": "object",
+                      "required": ["@odata.type", "settingDefinitionId"],
+                      "properties": {
+                        "@odata.type": { "type": "string" },
+                        "settingDefinitionId": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "graphResourceType": { "const": "deviceCompliancePolicy" } }
+      },
+      "then": {
+        "properties": {
+          "properties": {
+            "type": "object",
+            "required": ["@odata.type"],
+            "properties": {
+              "@odata.type": { "type": "string" },
+              "displayName": { "type": "string" },
+              "description": { "type": ["string", "null"] },
+              "roleScopeTagIds": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "scheduledActionsForRule": {
+                "type": "array",
+                "items": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
