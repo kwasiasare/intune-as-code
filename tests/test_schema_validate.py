@@ -103,6 +103,33 @@ def test_filename_slug_mismatch_is_a_validation_failure(tmp_path):
     assert any("does not match slugified name" in e for e in result.errors)
 
 
+def test_hash_disambiguated_filename_passes_slug_consistency_check(tmp_path):
+    """`policy_store.save_policy` appends a short hash suffix
+    ('<slug>-<6 hex chars>.json') to disambiguate two distinct policy
+    names that collide on the same slug -- that filename shape must still
+    pass the filename/slug consistency check, not just the bare slug."""
+    doc = {
+        "schemaVersion": 1,
+        "category": "profiles",
+        "name": "My Profile",
+        "graphResourceType": "settingsCatalogPolicy",
+        "properties": {
+            "name": "My Profile",
+            "platforms": "windows10",
+            "technologies": "mdm",
+            "settings": [{"settingInstance": {"@odata.type": "x", "settingDefinitionId": "y"}}],
+        },
+        "assignments": [],
+    }
+    profiles_dir = tmp_path / "policies" / "profiles"
+    profiles_dir.mkdir(parents=True)
+    path = profiles_dir / "my-profile-a1b2c3.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+    result = validate_file(path)
+    assert result.ok, result.errors
+
+
 def test_invalid_json_reports_error(tmp_path):
     path = tmp_path / "broken.json"
     path.write_text("{not valid json", encoding="utf-8")

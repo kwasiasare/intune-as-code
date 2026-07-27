@@ -37,6 +37,10 @@ def run_validate(repo_root: Path, category: str | None, console: Console) -> int
         console.print(f"[red]FAIL[/red] {msg}")
         any_failed = True
 
+    for msg in _slug_collision_errors(repo_root, category):
+        console.print(f"[red]FAIL[/red] {msg}")
+        any_failed = True
+
     if any_failed:
         console.print("[bold red]Validation failed.[/bold red]")
         return 1
@@ -61,4 +65,35 @@ def _duplicate_name_errors(repo_root: Path, category: str | None) -> list[str]:
     for (cat, name), paths in seen.items():
         if len(paths) > 1:
             errors.append(f"duplicate name {name!r} in category {cat!r}: {', '.join(paths)}")
+    return errors
+
+
+def _slug_collision_errors(repo_root: Path, category: str | None) -> list[str]:
+    """Two *distinct* policy names can still slugify to the same value
+    (`slugify` strips case/punctuation -- "ASR: Office!" and "asr office"
+    both become "asr-office"). `save_policy`/`iac export` disambiguates
+    this automatically with a hash suffix, but a hand-authored repo file
+    can't rely on that -- flag it here so the ambiguity is caught in
+    review rather than surfacing later as one export silently overwriting
+    another."""
+    from iac_cli.policy_store import load_policy, slugify
+
+    seen: dict[tuple[str, str], set[str]] = {}
+    paths_by_key: dict[tuple[str, str], list[str]] = {}
+    for path in iter_policy_files(repo_root, category):
+        doc = load_policy(path)
+        cat, name = doc.get("category"), doc.get("name")
+        if not cat or not name:
+            continue
+        key = (cat, slugify(name))
+        seen.setdefault(key, set()).add(name)
+        paths_by_key.setdefault(key, []).append(str(path))
+
+    errors = []
+    for (cat, slug), names in seen.items():
+        if len(names) > 1:
+            errors.append(
+                f"slug collision '{slug}' in category {cat!r} for distinct names "
+                f"{sorted(names)}: {', '.join(paths_by_key[(cat, slug)])}"
+            )
     return errors

@@ -54,3 +54,15 @@ def test_run_validate_fails_on_duplicate_name(tmp_path):
 def test_run_validate_empty_repo_is_ok(tmp_path):
     console = Console(record=True)
     assert run_validate(tmp_path, None, console) == 0
+
+
+def test_run_validate_fails_on_slug_collision(tmp_path):
+    """Two distinct names ('Policy A' and 'Policy A!') that slugify to the
+    same value are a latent collision even though their filenames happen
+    to differ today -- `iac validate` must flag it."""
+    doc_a = _valid_doc("Policy A")
+    doc_b = _valid_doc("Policy A!")
+    _write(tmp_path / "policies" / "profiles" / "policy-a.json", doc_a)
+    _write(tmp_path / "policies" / "profiles" / "policy-a-abc123.json", doc_b)
+    console = Console(record=True)
+    assert run_validate(tmp_path, None, console) == 1

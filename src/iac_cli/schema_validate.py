@@ -80,7 +80,7 @@ def validate_file(path: Path, *, schema_path: Path | None = None) -> ValidationR
 
 
 def _consistency_errors(path: Path, doc: dict) -> list[str]:
-    from iac_cli.policy_store import slugify
+    from iac_cli.policy_store import SLUG_HASH_SUFFIX_RE, slugify
 
     problems: list[str] = []
     category_dir = path.parent.name
@@ -94,8 +94,14 @@ def _consistency_errors(path: Path, doc: dict) -> list[str]:
     if name:
         expected_stem = slugify(name)
         if path.stem != expected_stem:
-            problems.append(
-                f"filename '{path.name}' does not match slugified name "
-                f"'{expected_stem}.json' (name={name!r})"
-            )
+            # `save_policy` appends a short hash suffix to disambiguate a
+            # slug collision between two distinct policy names (see
+            # policy_store.save_policy) -- accept "<slug>-<6 hex chars>" as
+            # well as the bare slug.
+            suffix = path.stem[len(expected_stem) :] if path.stem.startswith(expected_stem) else ""
+            if not SLUG_HASH_SUFFIX_RE.match(suffix):
+                problems.append(
+                    f"filename '{path.name}' does not match slugified name "
+                    f"'{expected_stem}.json' (name={name!r})"
+                )
     return problems

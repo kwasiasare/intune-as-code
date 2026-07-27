@@ -21,8 +21,16 @@ def run_export(repo_root: Path, categories: list[str] | None, console: Console) 
     table.add_column("Name")
     table.add_column("File")
 
+    # {category: {slug: name}}, scoped per category (a slug collision
+    # across categories is irrelevant -- they live in different
+    # directories) and shared across every save_policy() call in this run
+    # so a same-run collision between two distinct tenant policy names
+    # gets a disambiguating hash suffix instead of one file silently
+    # overwriting the other.
+    slugs_by_category: dict[str, dict[str, str]] = {}
     for (category, name), tenant_policy in sorted(snapshot.items()):
-        path = save_policy(repo_root, tenant_policy.doc)
+        existing_slugs = slugs_by_category.setdefault(category, {})
+        path = save_policy(repo_root, tenant_policy.doc, existing_slugs=existing_slugs)
         table.add_row(category, name, str(path.relative_to(repo_root)))
 
     console.print(table)

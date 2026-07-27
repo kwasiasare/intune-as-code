@@ -68,3 +68,49 @@ def test_load_all_keys_by_category_and_name(repo_root):
     assert ("profiles", "Windows - BitLocker Baseline") in all_docs
     assert ("compliance", "Windows - Corporate Baseline") in all_docs
     assert ("asr", "ASR - Office Application Rules") in all_docs
+
+
+def _doc(name: str) -> dict:
+    return {
+        "schemaVersion": 1,
+        "category": "profiles",
+        "name": name,
+        "graphResourceType": "settingsCatalogPolicy",
+        "properties": {"name": name, "platforms": "windows10", "technologies": "mdm", "settings": []},
+        "assignments": [],
+    }
+
+
+def test_save_policy_without_existing_slugs_uses_plain_slug(tmp_path):
+    """Back-compat: callers that don't opt into collision tracking (e.g.
+    existing tests, or a one-off save_policy call) get the old, simple
+    behavior."""
+    path = save_policy(tmp_path, _doc("Policy A"))
+    assert path.name == "policy-a.json"
+
+
+def test_save_policy_disambiguates_slug_collision_with_a_hash_suffix(tmp_path):
+    """'Policy A' and 'Policy A!' both slugify to 'policy-a' -- the second
+    save in the same batch must not silently overwrite the first."""
+    existing: dict[str, str] = {}
+    path_a = save_policy(tmp_path, _doc("Policy A"), existing_slugs=existing)
+    path_b = save_policy(tmp_path, _doc("Policy A!"), existing_slugs=existing)
+
+    assert path_a.name == "policy-a.json"
+    assert path_a != path_b
+    assert path_b.stem.startswith("policy-a-")
+    assert path_b.stem != "policy-a"
+    assert path_a.exists() and path_b.exists()
+    assert load_policy(path_a)["name"] == "Policy A"
+    assert load_policy(path_b)["name"] == "Policy A!"
+
+
+def test_save_policy_resaving_same_name_is_not_a_collision(tmp_path):
+    """Re-exporting the same (unchanged) policy twice in one run must keep
+    its original slug -- only a *different* name colliding on the same
+    slug should trigger the hash suffix."""
+    existing: dict[str, str] = {}
+    path_1 = save_policy(tmp_path, _doc("Policy A"), existing_slugs=existing)
+    path_2 = save_policy(tmp_path, _doc("Policy A"), existing_slugs=existing)
+    assert path_1 == path_2
+    assert path_1.name == "policy-a.json"
