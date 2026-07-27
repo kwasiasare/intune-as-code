@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "category": "compliance",
+  "name": "Windows - Corporate Baseline",
+  "graphResourceType": "deviceCompliancePolicy",
+  "properties": {
+    "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+    "displayName": "Windows - Corporate Baseline",
+    "description": "Minimum compliance bar for all corporate Windows devices: password, encryption, and Defender health checks.",
+    "passwordRequired": true,
+    "passwordMinimumLength": 8,
+    "passwordRequiredType": "alphanumeric",
+    "passwordMinutesOfInactivityBeforeLock": 15,
+    "osMinimumVersion": "10.0.19045",
+    "bitLockerEnabled": true,
+    "secureBootEnabled": true,
+    "codeIntegrityEnabled": true,
+    "activeFirewallRequired": true,
+    "defenderEnabled": true,
+    "rtpEnabled": true,
+    "storageRequireEncryption": true,
+    "roleScopeTagIds": ["0"],
+    "scheduledActionsForRule": [
+      {
+        "ruleName": "PasswordRequired",
+        "scheduledActionConfigurations": [
+          {
+            "actionType": "notification",
+            "gracePeriodHours": 72,
+            "notificationTemplateId": "",
+            "notificationMessageCCList": []
+          },
+          {
+            "actionType": "block",
+            "gracePeriodHours": 168,
+            "notificationTemplateId": "",
+            "notificationMessageCCList": []
+          }
+        ]
+      }
+    ]
+  },
+  "assignments": []
+}

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "category": "profiles",
+  "name": "Windows - Defender Antivirus Baseline",
+  "graphResourceType": "settingsCatalogPolicy",
+  "properties": {
+    "name": "Windows - Defender Antivirus Baseline",
+    "description": "Real-time protection, cloud-delivered protection, and PUA blocking enabled for all managed Windows devices.",
+    "platforms": "windows10",
+    "technologies": "mdm",
+    "roleScopeTagIds": ["0"],
+    "settings": [
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowcloudprotection",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_allowcloudprotection_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_submitsamplesconsent",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_submitsamplesconsent_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_pualprotection",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_pualprotection_1",
+            "children": []
+          }
+        }
+      }
+    ]
+  },
+  "assignments": []
+}

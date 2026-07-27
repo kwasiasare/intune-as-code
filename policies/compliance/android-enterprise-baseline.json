@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "category": "compliance",
+  "name": "Android - Enterprise Baseline",
+  "graphResourceType": "deviceCompliancePolicy",
+  "properties": {
+    "@odata.type": "#microsoft.graph.androidWorkProfileCompliancePolicy",
+    "displayName": "Android - Enterprise Baseline",
+    "description": "Work profile required, blocks rooted devices, requires Play Protect and a minimum Android security patch level.",
+    "passwordRequired": true,
+    "passwordMinimumLength": 6,
+    "passwordMinutesOfInactivityBeforeLock": 15,
+    "securityBlockJailbrokenDevices": true,
+    "securityRequireGooglePlayServices": true,
+    "securityRequireUpToDateSecurityProviders": true,
+    "securityRequireVerifyApps": true,
+    "osMinimumVersion": "12.0",
+    "roleScopeTagIds": ["0"],
+    "scheduledActionsForRule": [
+      {
+        "ruleName": "PasswordRequired",
+        "scheduledActionConfigurations": [
+          {
+            "actionType": "block",
+            "gracePeriodHours": 24,
+            "notificationTemplateId": "",
+            "notificationMessageCCList": []
+          }
+        ]
+      }
+    ]
+  },
+  "assignments": []
+}

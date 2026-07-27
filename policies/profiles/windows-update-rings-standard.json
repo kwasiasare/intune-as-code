@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "category": "profiles",
+  "name": "Windows - Update Rings Standard",
+  "graphResourceType": "settingsCatalogPolicy",
+  "properties": {
+    "name": "Windows - Update Rings Standard",
+    "description": "Feature updates deferred 30 days, quality updates deferred 3 days, active hours 07:00-19:00, auto-restart with 15 min notice.",
+    "platforms": "windows10",
+    "technologies": "mdm",
+    "roleScopeTagIds": ["0"],
+    "settings": [
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_update_deferqualityupdatesperiodindays",
+          "simpleSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+            "value": 3
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_update_deferfeatureupdatesperiodindays",
+          "simpleSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+            "value": 30
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_update_activehoursstart",
+          "simpleSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+            "value": 7
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_update_activehoursend",
+          "simpleSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationIntegerSettingValue",
+            "value": 19
+          }
+        }
+      }
+    ]
+  },
+  "assignments": []
+}

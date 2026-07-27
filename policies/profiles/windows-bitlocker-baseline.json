@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "category": "profiles",
+  "name": "Windows - BitLocker Baseline",
+  "graphResourceType": "settingsCatalogPolicy",
+  "properties": {
+    "name": "Windows - BitLocker Baseline",
+    "description": "Requires BitLocker on OS and fixed drives (AES-256-XTS), silent recovery-key escrow to Entra ID, no user prompts.",
+    "platforms": "windows10",
+    "technologies": "mdm",
+    "roleScopeTagIds": ["0"],
+    "settings": [
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_bitlocker_requiredeviceencryption",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_bitlocker_requiredeviceencryption_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_bitlocker_encryptionmethodbydrivetype_encryptionmethodwithxtsosdropdown_name",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_bitlocker_encryptionmethodbydrivetype_encryptionmethodwithxtsosdropdown_name_7",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_bitlocker_systemdrivesrecoverymessage_systemdrivesrecoveryoptions_osdriverecoverykeyusagedropdown_name",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_bitlocker_systemdrivesrecoverymessage_systemdrivesrecoveryoptions_osdriverecoverykeyusagedropdown_name_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_bitlocker_systemdrivesrecoverymessage_systemdrivesrecoveryoptions_osdriverequireactivedirectorybackup_name",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_bitlocker_systemdrivesrecoverymessage_systemdrivesrecoveryoptions_osdriverequireactivedirectorybackup_name_1",
+            "children": []
+          }
+        }
+      }
+    ]
+  },
+  "assignments": []
+}

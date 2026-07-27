@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "category": "asr",
+  "name": "ASR - Script and Email Rules",
+  "graphResourceType": "settingsCatalogPolicy",
+  "properties": {
+    "name": "ASR - Script and Email Rules",
+    "description": "Blocks obfuscated scripts, JS/VBS launching downloaded content, and executable content from email/webmail clients. Rules: 5BEB7EFE (obfuscated scripts), D3E037E1 (JS/VBS downloads), BE9BA2D9 (email executables).",
+    "platforms": "windows10",
+    "technologies": "mdm,microsoftSense",
+    "templateReference": {
+      "templateFamily": "endpointSecurityAttackSurfaceReductionRules"
+    },
+    "roleScopeTagIds": ["0"],
+    "settings": [
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_5beb7efe-fd9a-4556-801d-275e5ffc04cc",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_5beb7efe-fd9a-4556-801d-275e5ffc04cc_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_d3e037e1-3eb8-44c8-a917-57927947596d",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_d3e037e1-3eb8-44c8-a917-57927947596d_1",
+            "children": []
+          }
+        }
+      },
+      {
+        "settingInstance": {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_be9ba2d9-53ea-4cdc-84e5-9b1eeee46550",
+          "choiceSettingValue": {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            "value": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_be9ba2d9-53ea-4cdc-84e5-9b1eeee46550_1",
+            "children": []
+          }
+        }
+      }
+    ]
+  },
+  "assignments": []
+}

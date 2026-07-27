@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "category": "compliance",
+  "name": "iOS - Corporate Baseline",
+  "graphResourceType": "deviceCompliancePolicy",
+  "properties": {
+    "@odata.type": "#microsoft.graph.iosCompliancePolicy",
+    "displayName": "iOS - Corporate Baseline",
+    "description": "Blocks jailbroken devices, requires a passcode, and enforces a minimum supported iOS version.",
+    "passcodeRequired": true,
+    "passcodeMinimumLength": 6,
+    "passcodeMinutesOfInactivityBeforeLock": 5,
+    "securityBlockJailbrokenDevices": true,
+    "osMinimumVersion": "16.0",
+    "managedEmailProfileRequired": true,
+    "roleScopeTagIds": ["0"],
+    "scheduledActionsForRule": [
+      {
+        "ruleName": "PasswordRequired",
+        "scheduledActionConfigurations": [
+          {
+            "actionType": "block",
+            "gracePeriodHours": 24,
+            "notificationTemplateId": "",
+            "notificationMessageCCList": []
+          }
+        ]
+      }
+    ]
+  },
+  "assignments": []
+}
