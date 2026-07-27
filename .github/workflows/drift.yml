@@ -1,0 +1,68 @@
+name: Drift detection
+
+# Scheduled comparison of policies/ (desired state) against each tenant's
+# live configuration. If `iac drift` finds any out-of-band tenant change,
+# open (or update) a tracking issue with the markdown report -- this is
+# the "flagged within 24h" definition-of-done from the project plan.
+on:
+  schedule:
+    - cron: "0 6 * * *" # daily, 06:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    name: Drift check (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    environment: ${{ matrix.env }}
+    env:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip && pip install -e .
+
+      - name: iac drift
+        id: drift
+        continue-on-error: true
+        run: iac drift --report drift-report-${{ matrix.env }}.md
+
+      - name: Upload drift report artifact
+        if: steps.drift.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-report-${{ matrix.env }}
+          path: drift-report-${{ matrix.env }}.md
+
+      - name: Open or update drift issue
+        if: steps.drift.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LABEL="drift:${{ matrix.env }}"
+          TITLE="Intune drift detected: ${{ matrix.env }}"
+          gh label create "$LABEL" --color B60205 --description "Out-of-band tenant change" 2>/dev/null || true
+
+          EXISTING=$(gh issue list --state open --label "$LABEL" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file "drift-report-${{ matrix.env }}.md"
+          else
+            gh issue create --title "$TITLE" --label "$LABEL" --body-file "drift-report-${{ matrix.env }}.md"
+          fi
+
+      - name: Fail the job if drift was detected
+        if: steps.drift.outcome == 'failure'
+        run: exit 1

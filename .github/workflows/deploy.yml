@@ -1,0 +1,57 @@
+name: Deploy
+
+# Merge to dev  -> import policies/ into the dev tenant.
+# Merge to master -> import policies/ into the prod tenant.
+# Auth is OIDC (federated credential) only -- no client secret is ever
+# read from this workflow. See README "Setup" for the federated-credential
+# subject each environment needs on the shared EP-1 app registration.
+on:
+  push:
+    branches: [dev, master]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy-dev:
+    if: github.ref == 'refs/heads/dev'
+    name: Import to dev tenant
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip && pip install -e .
+      - name: iac validate
+        run: iac validate
+      - name: iac import (dev tenant)
+        run: iac import
+
+  deploy-prod:
+    if: github.ref == 'refs/heads/master'
+    name: Import to prod tenant
+    runs-on: ubuntu-latest
+    environment: prod # configure required reviewers on this GH Environment for a manual gate
+    env:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip && pip install -e .
+      - name: iac validate
+        run: iac validate
+      - name: iac diff (review before applying)
+        run: iac diff
+      - name: iac import (prod tenant)
+        run: iac import
