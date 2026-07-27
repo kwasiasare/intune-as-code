@@ -23,9 +23,20 @@ jobs:
       matrix:
         env: [dev, prod]
     environment: ${{ matrix.env }}
+    # Scheduled + workflow_dispatch runs for the same environment must not
+    # overlap (e.g. a manual re-run firing while the nightly cron run is
+    # still in flight) -- both would open/comment on the same drift issue.
+    concurrency:
+      group: drift-${{ matrix.env }}
+      cancel-in-progress: false
     env:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      # Prefer a dedicated read-only app registration/client id for drift
+      # detection (least privilege -- drift only ever reads) if one is
+      # configured; fall back to the read/write client id shared with
+      # deploy.yml otherwise. See README "Setup" for how to create the
+      # read-only registration and set AZURE_CLIENT_ID_READONLY.
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_READONLY || secrets.AZURE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,20 +45,28 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip && pip install -e .
 
+      # `iac drift` exit codes (see cli.main() / commands/drift_cmd.py):
+      #   0 -- no drift, tenant matches the repo
+      #   1 -- drift detected (open/refresh the tracking issue)
+      #   2 -- the check itself failed (auth/Graph/schema error) -- this is
+      #        NOT drift and must never open a drift issue
       - name: iac drift
         id: drift
         continue-on-error: true
-        run: iac drift --report drift-report-${{ matrix.env }}.md
+        run: |
+          set +e
+          iac drift --report "drift-report-${{ matrix.env }}.md"
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
       - name: Upload drift report artifact
-        if: steps.drift.outcome == 'failure'
+        if: steps.drift.outputs.exit_code == '1' && hashFiles(format('drift-report-{0}.md', matrix.env)) != ''
         uses: actions/upload-artifact@v4
         with:
           name: drift-report-${{ matrix.env }}
           path: drift-report-${{ matrix.env }}.md
 
       - name: Open or update drift issue
-        if: steps.drift.outcome == 'failure'
+        if: steps.drift.outputs.exit_code == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -64,5 +83,11 @@ jobs:
           fi
 
       - name: Fail the job if drift was detected
-        if: steps.drift.outcome == 'failure'
+        if: steps.drift.outputs.exit_code == '1'
         run: exit 1
+
+      - name: Fail the job if the drift check itself errored
+        if: steps.drift.outputs.exit_code == '2'
+        run: |
+          echo "::error::iac drift failed to complete (exit code 2) -- see the 'iac drift' step log above. This is a job/auth/Graph failure, not tenant drift, so no drift issue was opened."
+          exit 2
