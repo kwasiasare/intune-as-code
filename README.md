@@ -10,7 +10,7 @@ checked for drift.
 Part of the [engineering-portfolio](../../..) program, Jira epic
 [EP-2](https://spreadcomgh.atlassian.net/browse/EP-2). Second project in
 build order -- it reuses the dev tenant and Entra app registration
-established by the [Identity Lifecycle Automation](../03-identity-lifecycle-automation)
+established by the [Identity Lifecycle Automation](../03-identity-lifecycle)
 project (EP-1) rather than provisioning its own.
 
 ## What's in scope
@@ -116,7 +116,7 @@ The client is pinned to **Graph `beta`** end to end
   `profiles` and `asr` policies. ASR now ships as a Settings Catalog
   template rather than the deprecated `deviceManagement/intents` endpoint;
   the two are told apart by
-  `templateReference.templateFamily == "endpointSecurityAttackSurfaceReductionRules"`
+  `templateReference.templateFamily == "endpointSecurityAttackSurfaceReduction"`
   (`tenant_sync.classify_settings_catalog_item`). Some settings-catalog
   definitions and this discriminator are still beta-only on some tenant
   rings, so the whole client stays on `beta` for consistency rather than
@@ -170,6 +170,19 @@ Certificates & secrets -> Federated credentials -> GitHub Actions):
   `repo:spreadcomgh/intune-as-code:environment:dev` and
   `repo:spreadcomgh/intune-as-code:environment:prod`.
 
+#### Optional but recommended: a separate read-only registration for drift
+
+`drift.yml` only ever reads (`iac drift` never writes to Graph), while
+`deploy.yml` needs `DeviceManagementConfiguration.ReadWrite.All`. Running
+the scheduled drift check under the same read/write app registration works,
+but a second, least-privilege app registration scoped to
+`DeviceManagementConfiguration.Read.All` (application permission, admin
+consent required) with its own federated credential for `dev`/`prod` is
+better practice for a job that runs unattended every day. If you create
+one, set its client id as `AZURE_CLIENT_ID_READONLY` (see below) --
+`drift.yml` prefers it automatically and falls back to `AZURE_CLIENT_ID` if
+it isn't set.
+
 ### 2. GitHub repo configuration
 
 - Create GitHub **Environments** `dev` and `prod`. Add required reviewers
@@ -179,9 +192,13 @@ Certificates & secrets -> Federated credentials -> GitHub Actions):
   (values differ per tenant):
   - `AZURE_TENANT_ID`
   - `AZURE_CLIENT_ID`
+  - `AZURE_CLIENT_ID_READONLY` (optional, `drift.yml` only -- see above)
 - No client secret is configured anywhere -- `auth.py` resolves a
   federated GitHub OIDC token into an Entra token at run time (see
-  [Auth](#auth) below).
+  [Auth](#auth) below). `auth.py` also actively refuses to start if
+  `AZURE_CLIENT_SECRET` is present while running in GitHub Actions, so a
+  secret accidentally wired into a workflow's `env:` block fails loudly
+  instead of silently being used.
 - Branch protection on `master`: require the `ci` check, require PR
   review, no direct pushes (this project follows the standing
   dev -> test -> approve -> master workflow).
@@ -199,29 +216,41 @@ iac validate
 `iac` must be run from within a checkout of this repo (it locates
 `schemas/policy.schema.json` by walking up from its own package
 directory). For live-tenant commands (`export`, `diff`, `import`,
-`drift`), export the same three variables used in CI, plus a client
-secret for local/dev-only interactive use:
+`drift`), create a `.env` file at the repo root (already covered by
+`.gitignore` -- never commit it) with the same three variables used in
+CI, plus a client secret for local/dev-only interactive use:
 
 ```bash
-export AZURE_TENANT_ID=...
-export AZURE_CLIENT_ID=...
-export AZURE_CLIENT_SECRET=...   # dev-tenant convenience only -- never used in CI
+# .env (gitignored -- do not commit)
+AZURE_TENANT_ID=...
+AZURE_CLIENT_ID=...
+AZURE_CLIENT_SECRET=...   # dev-tenant convenience only -- auth.py refuses this in CI
+```
+
+Load it into your shell before running `iac` (bash/zsh):
+
+```bash
+set -a && source .env && set +a
 ```
 
 ## Auth
 
 `src/iac_cli/auth.py` resolves a credential in this order:
 
-1. `AZURE_CLIENT_SECRET` set -> `ClientSecretCredential` (local/dev
-   convenience only).
-2. Running inside GitHub Actions with OIDC available
+1. Running in GitHub Actions (`GITHUB_ACTIONS=true`) with
+   `AZURE_CLIENT_SECRET` also set -> hard error (`AuthConfigError`). A
+   secret should never reach CI at all; this exists so a leaked/misconfigured
+   one fails the run loudly instead of being silently used.
+2. `AZURE_CLIENT_SECRET` set (and not in GitHub Actions) ->
+   `ClientSecretCredential` (local/dev convenience only).
+3. Running inside GitHub Actions with OIDC available
    (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` / `_URL`, injected automatically when
    a job sets `permissions: id-token: write`) -> `ClientAssertionCredential`,
    exchanging a GitHub-issued OIDC token for an Entra token via the app
    registration's federated credential. This is the path `deploy.yml` and
    `drift.yml` use -- **no secret ever exists in the repo or CI
    environment.**
-3. Otherwise -> `DefaultAzureCredential` (az cli / managed identity / VS
+4. Otherwise -> `DefaultAzureCredential` (az cli / managed identity / VS
    Code login), for interactive local use.
 
 ## Usage
@@ -241,7 +270,8 @@ iac diff --category profiles          # scope to one category
 iac diff --check                      # exit 1 if any differences found
 
 # Idempotently create/update tenant policies + assignments from the repo.
-iac import --dry-run                  # show the plan without calling Graph
+iac import --dry-run                  # shows planned actions without writing to Graph
+                                       # (still reads the tenant via Graph to compute the plan)
 iac import                            # apply it
 
 # Diff + write a markdown report + exit non-zero on drift (used by drift.yml).
@@ -272,18 +302,25 @@ demand via `workflow_dispatch`) against both the `dev` and `prod`
 environments:
 
 1. `iac drift` diffs `policies/` against the live tenant and writes
-   `drift-report-<env>.md`.
-2. If any policy differs (out-of-band tenant change) or a repo policy
-   hasn't been imported yet, the command exits non-zero.
-3. The workflow uploads the report as a build artifact and opens a
-   GitHub issue labeled `drift:<env>` with the report as the issue body
-   -- or comments on the existing open issue with that label, so repeated
-   drift doesn't spam new issues.
-4. The job itself fails (red) when drift is detected, so it's visible
+   `drift-report-<env>.md`, exiting **1** if any policy differs
+   (out-of-band tenant change) or a repo policy hasn't been imported yet,
+   **0** if the repo matches the tenant, or **2** if the check itself
+   couldn't complete (auth/Graph/schema error -- see [Auth](#auth) and
+   `cli.main()`).
+2. Exit code **1** (and only exit code 1) makes the workflow upload the
+   report as a build artifact and open a GitHub issue labeled `drift:<env>`
+   with the report as the issue body -- or comment on the existing open
+   issue with that label, so repeated drift doesn't spam new issues. Exit
+   code **2** fails the job with a clear `::error::` annotation instead --
+   deliberately *without* opening a drift issue, since a broken check is
+   not evidence of tenant drift.
+3. The job itself fails (red) on either exit code 1 or 2, so it's visible
    from the Actions tab without opening the issue.
 
 This satisfies the project's definition of done: a manual portal change
-is flagged within 24h of the next scheduled run.
+is flagged within 24h of the next scheduled run, and a broken/misconfigured
+check is distinguishable from a real drift alert instead of paging on-call
+for the wrong reason.
 
 ## Testing
 
@@ -291,7 +328,7 @@ is flagged within 24h of the next scheduled run.
 pytest -v
 ```
 
-54 tests, no network access or tenant credentials required. The Graph
+80 tests, no network access or tenant credentials required. The Graph
 HTTP layer is mocked with the [`responses`](https://github.com/getsentry/responses)
 library at the `requests` transport level (`tests/test_tenant_sync.py`,
 `tests/test_import_apply.py`), so `GraphClient`, pagination, and the
