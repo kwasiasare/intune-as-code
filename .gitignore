@@ -15,7 +15,7 @@ env/
 !.env.example
 .coverage
 htmlcov/
-drift-report.md
+drift-report*.md
 .vscode/
 .idea/
 *.log
