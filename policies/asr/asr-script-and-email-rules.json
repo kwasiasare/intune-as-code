@@ -9,7 +9,7 @@
     "platforms": "windows10",
     "technologies": "mdm,microsoftSense",
     "templateReference": {
-      "templateFamily": "endpointSecurityAttackSurfaceReductionRules"
+      "templateFamily": "endpointSecurityAttackSurfaceReduction"
     },
     "roleScopeTagIds": ["0"],
     "settings": [

@@ -26,18 +26,33 @@ from typing import Any
 from iac_cli.config import (
     CATEGORY_TO_RESOURCE_TYPE,
     LIST_SORT_KEY_CANDIDATES,
+    RESOURCE_TYPE_COMPLIANCE,
     RESOURCE_TYPE_SETTINGS_CATALOG,
     SCHEMA_VERSION,
     VOLATILE_FIELDS,
 )
 
+# Graph key for the compliance-policy scheduled-actions relationship. Not
+# settable via PATCH on the policy resource itself (it's a navigation
+# property) -- see `graph_update_body` and
+# `commands.import_cmd.apply_plan`.
+SCHEDULED_ACTIONS_KEY = "scheduledActionsForRule"
+
 
 def _strip_volatile(node: Any) -> Any:
+    """Strip server-generated keys (config.VOLATILE_FIELDS) *and* any
+    key whose value is null, at every depth. Graph frequently returns
+    optional relationship/metadata fields as explicit `null` (e.g. an
+    unset `templateReference.templateDisplayName`, or a settings-catalog
+    policy created without a template returning `templateReference:
+    null` altogether); keeping those around makes tenant exports noisy
+    and prevents `iac import`'s desired-state comparison from converging
+    against a repo document that simply omits them."""
     if isinstance(node, dict):
         return {
             key: _strip_volatile(value)
             for key, value in node.items()
-            if key not in VOLATILE_FIELDS
+            if key not in VOLATILE_FIELDS and value is not None
         }
     if isinstance(node, list):
         return [_strip_volatile(item) for item in node]
@@ -117,11 +132,52 @@ def graph_create_body(policy_doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def graph_update_body(policy_doc: dict[str, Any]) -> dict[str, Any]:
-    """Body for PATCH (update). Same shape as create for both resource
-    types in scope."""
-    return graph_create_body(policy_doc)
+    """Body for updating an existing resource. Same shape as create, except
+    for compliance policies: `scheduledActionsForRule` is a Graph
+    navigation property that a PATCH (or the settings-catalog full-body
+    PUT) silently ignores. Scheduled actions are applied separately via
+    `graph_schedule_actions_body` against the `.../scheduleActionsForRules`
+    action endpoint (see `commands.import_cmd.apply_plan`)."""
+    body = graph_create_body(policy_doc)
+    if policy_doc.get("graphResourceType") == RESOURCE_TYPE_COMPLIANCE:
+        body.pop(SCHEDULED_ACTIONS_KEY, None)
+    return body
 
 
 def graph_assign_body(policy_doc: dict[str, Any]) -> dict[str, Any]:
     """Body for POST .../assign, built from normalized assignment targets."""
     return {"assignments": policy_doc.get("assignments", [])}
+
+
+def graph_schedule_actions_body(policy_doc: dict[str, Any]) -> dict[str, Any]:
+    """Body for POST .../deviceCompliancePolicies/{id}/scheduleActionsForRules
+    -- the only supported way to set/update a compliance policy's scheduled
+    actions after creation (they cannot be PATCHed on the policy resource
+    itself)."""
+    scheduled = policy_doc.get("properties", {}).get(SCHEDULED_ACTIONS_KEY, [])
+    return {"deviceComplianceScheduledActionForRules": scheduled}
+
+
+def is_desired_subset(desired: Any, actual: Any) -> bool:
+    """True if every key/value `desired` specifies is also present (and
+    equal, recursively) in `actual`. Used by `tenant_sync.plan_import` to
+    decide whether a repo policy already matches the tenant: the tenant is
+    allowed to carry extra server-side keys/settings the repo document
+    doesn't mention (e.g. a field Microsoft adds to the Settings Catalog
+    schema after this repo's policies were authored) without that being
+    treated as drift requiring an update. Lists must be the same length,
+    compared element-by-element -- both sides are already sorted into a
+    stable order by `normalize_graph_object`/`_sort_lists`, so this still
+    catches an actual reordering or addition/removal of list items."""
+    if isinstance(desired, dict):
+        if not isinstance(actual, dict):
+            return False
+        return all(
+            key in actual and is_desired_subset(value, actual[key])
+            for key, value in desired.items()
+        )
+    if isinstance(desired, list):
+        if not isinstance(actual, list) or len(desired) != len(actual):
+            return False
+        return all(is_desired_subset(d, a) for d, a in zip(desired, actual, strict=True))
+    return desired == actual

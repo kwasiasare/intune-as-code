@@ -36,7 +36,7 @@ REQUIRED_GRAPH_PERMISSION = "DeviceManagementConfiguration.ReadWrite.All"
 SETTINGS_CATALOG_PATH = "/deviceManagement/configurationPolicies"
 COMPLIANCE_POLICY_PATH = "/deviceManagement/deviceCompliancePolicies"
 
-ASR_TEMPLATE_FAMILY = "endpointSecurityAttackSurfaceReductionRules"
+ASR_TEMPLATE_FAMILY = "endpointSecurityAttackSurfaceReduction"
 
 CATEGORY_PROFILES = "profiles"
 CATEGORY_COMPLIANCE = "compliance"
@@ -74,6 +74,9 @@ VOLATILE_FIELDS: frozenset[str] = frozenset(
         "@odata.etag",
         "sourceId",
         "supportsScopeTags",
+        "creationSource",
+        "priorityMetaData",
+        "source",
     }
 )
 

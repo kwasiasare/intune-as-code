@@ -7,7 +7,9 @@ from iac_cli.normalize import (
     canonical_json,
     graph_assign_body,
     graph_create_body,
+    graph_schedule_actions_body,
     graph_update_body,
+    is_desired_subset,
     normalize_graph_object,
 )
 
@@ -147,3 +149,142 @@ def test_canonical_json_is_sorted_and_stable():
     doc_b = {"a": 2, "b": 1}
     assert canonical_json(doc_a) == canonical_json(doc_b)
     assert canonical_json(doc_a).startswith("{\n  \"a\": 2")
+
+
+# --- Convergence: creationSource/priorityMetaData/source + null-valued
+# keys stripped, and repo-is-a-subset-of-tenant comparison. These are
+# "golden fixture" style: raw_settings_catalog_item-shaped payloads with
+# the extra server-side fields a real tenant actually returns, so the
+# convergence fix is exercised end to end rather than just unit-tested on
+# an isolated helper. ---------------------------------------------------
+
+
+def test_new_volatile_fields_are_stripped(raw_settings_catalog_item):
+    raw = {
+        **raw_settings_catalog_item,
+        "creationSource": "admin",
+        "priorityMetaData": {"priority": 1, "isPriorityEditable": True},
+        "source": "direct",
+    }
+    normalized = normalize_graph_object(raw)
+    assert "creationSource" not in normalized
+    assert "priorityMetaData" not in normalized
+    assert "source" not in normalized
+
+
+def test_null_valued_keys_are_dropped_at_every_depth():
+    raw = {
+        "name": "Keep me",
+        "description": None,
+        "templateReference": {
+            "templateId": "11111111-1111-1111-1111-111111111111_1",
+            "templateFamily": "endpointSecurityAttackSurfaceReduction",
+            "templateDisplayName": None,
+        },
+        "settings": [
+            {
+                "settingInstance": {
+                    "@odata.type": "x",
+                    "settingDefinitionId": "y",
+                    "settingValueTemplateReference": None,
+                }
+            }
+        ],
+    }
+    normalized = normalize_graph_object(raw)
+    assert "description" not in normalized
+    assert "templateDisplayName" not in normalized["templateReference"]
+    assert normalized["templateReference"]["templateFamily"] == "endpointSecurityAttackSurfaceReduction"
+    assert "settingValueTemplateReference" not in normalized["settings"][0]["settingInstance"]
+
+
+def test_normalize_graph_object_handles_null_template_reference():
+    """Graph returns `templateReference: null` altogether for a
+    settings-catalog policy created without a template. Must normalize
+    cleanly rather than raising."""
+    raw = {"name": "Untemplated Profile", "templateReference": None, "settings": []}
+    normalized = normalize_graph_object(raw)
+    assert "templateReference" not in normalized
+
+
+def test_is_desired_subset_true_when_repo_is_missing_only_extra_tenant_fields():
+    desired = {"name": "Policy A", "technologies": "mdm"}
+    actual = {
+        "name": "Policy A",
+        "technologies": "mdm",
+        "creationSource": "admin",  # already stripped upstream in practice, but is_desired_subset
+        "priority": 1,              # itself must also tolerate arbitrary extra tenant-only keys
+    }
+    assert is_desired_subset(desired, actual)
+
+
+def test_is_desired_subset_false_when_a_shared_key_differs():
+    desired = {"name": "Policy A", "technologies": "mdm"}
+    actual = {"name": "Policy A", "technologies": "mdm,microsoftSense"}
+    assert not is_desired_subset(desired, actual)
+
+
+def test_is_desired_subset_false_when_repo_has_a_key_tenant_lacks():
+    desired = {"name": "Policy A", "newField": "value"}
+    actual = {"name": "Policy A"}
+    assert not is_desired_subset(desired, actual)
+
+
+def test_is_desired_subset_recurses_into_nested_dicts_and_lists():
+    desired = {
+        "templateReference": {"templateFamily": "endpointSecurityAttackSurfaceReduction"},
+        "settings": [{"settingDefinitionId": "a", "value": "1"}],
+    }
+    actual = {
+        "templateReference": {
+            "templateFamily": "endpointSecurityAttackSurfaceReduction",
+            "templateId": "some-tenant-only-guid",
+        },
+        "settings": [{"settingDefinitionId": "a", "value": "1"}],
+    }
+    assert is_desired_subset(desired, actual)
+
+
+def test_is_desired_subset_false_when_list_lengths_differ():
+    desired = {"settings": [{"settingDefinitionId": "a"}]}
+    actual = {"settings": [{"settingDefinitionId": "a"}, {"settingDefinitionId": "b"}]}
+    assert not is_desired_subset(desired, actual)
+
+
+def test_graph_update_body_excludes_scheduled_actions_for_compliance():
+    doc = {
+        "schemaVersion": 1,
+        "category": "compliance",
+        "name": "Windows Baseline",
+        "graphResourceType": "deviceCompliancePolicy",
+        "properties": {
+            "@odata.type": "#microsoft.graph.windows10CompliancePolicy",
+            "displayName": "Windows Baseline",
+            "scheduledActionsForRule": [
+                {"ruleName": "PasswordRequired", "scheduledActionConfigurations": []}
+            ],
+        },
+        "assignments": [],
+    }
+    create_body = graph_create_body(doc)
+    assert "scheduledActionsForRule" in create_body
+
+    update_body = graph_update_body(doc)
+    assert "scheduledActionsForRule" not in update_body
+    assert update_body["displayName"] == "Windows Baseline"
+
+
+def test_graph_schedule_actions_body():
+    doc = {
+        "properties": {
+            "scheduledActionsForRule": [
+                {"ruleName": "PasswordRequired", "scheduledActionConfigurations": [{"actionType": "block"}]}
+            ]
+        }
+    }
+    body = graph_schedule_actions_body(doc)
+    assert body == {
+        "deviceComplianceScheduledActionForRules": [
+            {"ruleName": "PasswordRequired", "scheduledActionConfigurations": [{"actionType": "block"}]}
+        ]
+    }
